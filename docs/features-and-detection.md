@@ -6,8 +6,8 @@ Reviewed September 16, 2026. Detection describes observed evidence, never a guar
 
 - Provider evidence from bounded script URLs, iframe URLs and DOM widget markers: reCAPTCHA, hCaptcha, Turnstile, Cloudflare challenge platform, Arkose/FunCaptcha, GeeTest, Friendly Captcha, ALTCHA and AWS WAF.
 - Recognition of invisible/provider-only widgets without requiring visible page text. HTTP challenge responses do not erase stronger observed threat evidence.
-- Fake-verification warnings cover combinations of verification language, clipboard commands, Run/Terminal prompts, downloads and browser-repair lures. These are heuristics; legitimate documentation can resemble a lure.
-- Existing interactive view, view-only mode, clipboard isolation, local paste guard, screenshots, four in-memory reports and exports remain available.
+- Fake-verification warnings cover combinations of verification language, clipboard commands, Run/Terminal prompts, downloads and browser-repair lures. A bare mention of a terminal is only noted; it raises concern next to verification, paste or clipboard evidence. These are heuristics; legitimate documentation can resemble a lure.
+- Existing interactive view, view-only mode, clipboard isolation, local paste guard, screenshots, five in-memory reports and exports remain available.
 - The hosted member integration adds a duration selector and inspector administration. Owners, site admins and delegated inspector admins can edit finite shared budgets. Admins can give members access, a maximum duration and daily/monthly start allowances; only the owner delegates inspector administration. These controls do not grant general site administration.
 
 ## Finite session controls
@@ -51,7 +51,7 @@ AWS references: [finite browser timeout](https://docs.aws.amazon.com/bedrock-age
 
 The September 2026 [Barracuda report](https://blog.barracuda.com/2026/09/09/browser-based-phishing-blob-urls-microsoft-redirects) describes phishing rendered in browser-generated documents after trusted-service redirects. The inspector now flags sign-in forms in blob/data/srcdoc documents and adds supporting Microsoft OAuth redirect and worker observations. A visible blob page is no longer automatically treated as a failed load.
 
-Up to eight current documents are inspected, prioritizing blob/data/srcdoc frames after the main document. Missing and omitted frames are disclosed. Form values, worker source and message payloads are not collected. Normal OAuth, service-worker usage and blob previews alone do not produce a phishing verdict. Existing service-worker bypass is retained, so this is not a faithful replay of every attack stage.
+Up to eight current documents are inspected, prioritizing blob/data/srcdoc frames after the main document. Missing and omitted frames are disclosed, as are documents with more form fields than the scan limit. Form values, worker source and message payloads are not collected. Normal OAuth, service-worker usage and blob previews alone do not produce a phishing verdict. Existing service-worker bypass is retained, so this is not a faithful replay of every attack stage.
 
 Local Chromium fixtures cover top-level blob pages, opaque sandboxed blob and srcdoc frames, privacy of field values and a benign HTTP login. This is synthetic behavior testing, not confirmation against a live campaign or a guarantee of detecting all variants. Run `node scripts/test-browser-evidence.mjs` with Edge installed, or set `BROWSER_CHANNEL=chrome` for installed Chrome. CI runs the pure fixture tests without launching paid browsers.
 

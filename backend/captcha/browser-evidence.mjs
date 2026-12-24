@@ -1,11 +1,26 @@
 // Passive, bounded observations. Never read field values, message payloads or worker code.
 export function documentSignals(){
   const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';};
-  const inputs=Array.from(document.querySelectorAll('input')).slice(0,200).filter(visible);
   const text=(document.body?.innerText||'').slice(0,10000);
+  // Hostile pages can pad a form with hidden fields. Pick credential fields by cheap attribute
+  // reads first, and cap the visibility checks, which are the expensive part.
+  const MAX_INPUTS=20000,MAX_CHECKS=2000;
+  const isPassword=e=>e.type==='password'||/(?:^|\s)(?:current-password|new-password)(?:\s|$)/.test(e.autocomplete);
+  const isEmail=e=>e.type==='email'||/(?:^|\s)username(?:\s|$)/.test(e.autocomplete)||/^(?:loginfmt|username|email)$/i.test(e.name);
+  const inputs=document.querySelectorAll('input:not([type="hidden" i])'),scanned=Math.min(inputs.length,MAX_INPUTS);
+  let passwordField=false,emailField=false,checks=0,inputsTruncated=false;
+  for(let i=0;i<scanned&&!(passwordField&&emailField);i++){
+    const password=!passwordField&&isPassword(inputs[i]),email=!emailField&&isEmail(inputs[i]);
+    if(!password&&!email)continue;
+    if(checks++>=MAX_CHECKS){inputsTruncated=true;break;}
+    if(visible(inputs[i])){passwordField||=password;emailField||=email;}
+  }
+  if(inputs.length>scanned&&!(passwordField&&emailField))inputsTruncated=true;
+  let visibleContent=!!text.trim()||passwordField||emailField;
+  for(let i=0;i<Math.min(scanned,MAX_CHECKS)&&!visibleContent;i++)visibleContent=visible(inputs[i]);
   const source=Array.from(document.scripts).filter(s=>!s.src).slice(0,20).map(s=>s.textContent.slice(0,10000)).join('\n').slice(0,50000);
   let workerControlled=false;try{workerControlled=!!navigator.serviceWorker?.controller;}catch{/* Opaque sandbox origins can deny this accessor. */}
-  return {scheme:location.protocol,origin:location.origin==='null'?'opaque':location.origin,passwordField:inputs.some(e=>e.type==='password'||/(?:^|\s)(?:current-password|new-password)(?:\s|$)/.test(e.autocomplete)),emailField:inputs.some(e=>e.type==='email'||/(?:^|\s)username(?:\s|$)/.test(e.autocomplete)||/^(?:loginfmt|username|email)$/i.test(e.name)),loginLanguage:/sign\s*in|log\s*in|password|microsoft\s*365|office\s*365/i.test(text),visibleContent:!!text.trim()||inputs.length>0,workerControlled,workerRegistrationCode:/serviceWorker\s*\.\s*register\s*\(/.test(source),blobCreationCode:/createObjectURL\s*\(/.test(source),messagingCode:/postMessage\s*\(/.test(source)};
+  return {scheme:location.protocol,origin:location.origin==='null'?'opaque':location.origin,passwordField,emailField,inputsTruncated,loginLanguage:/sign\s*in|log\s*in|password|microsoft\s*365|office\s*365/i.test(text),visibleContent,workerControlled,workerRegistrationCode:/serviceWorker\s*\.\s*register\s*\(/.test(source),blobCreationCode:/createObjectURL\s*\(/.test(source),messagingCode:/postMessage\s*\(/.test(source)};
 }
 export function addressSummary(value){
   try{const u=new URL(value);return {scheme:u.protocol,origin:u.origin==='null'?'opaque':u.origin};}catch{return {scheme:'unknown',origin:'unknown'};}
