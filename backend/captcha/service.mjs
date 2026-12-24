@@ -103,7 +103,7 @@ async function capturePage(sessionId,target,initial=false){
     const behavior=browserFindings(browserEvidence);
     report.findings.push(...behavior.findings);report.browserEvidence=browserEvidence;
     if(behavior.suspicious&&report.level!=='high'){report.level='suspicious';report.verdict='Suspicious browser-generated sign-in page';}
-    report.coverage.browserDocuments={seen:browserEvidence.framesSeen,omitted:browserEvidence.framesOmitted,failed:browserEvidence.framesFailed};
+    report.coverage.browserDocuments={seen:browserEvidence.framesSeen,omitted:browserEvidence.framesOmitted,failed:browserEvidence.framesFailed,inputsTruncated:browserEvidence.documents.filter(d=>d.inputsTruncated).length};
     report.limitations.push('Browser-local sign-in detection uses up to eight current documents. Earlier redirects, worker traffic, message payloads and content that did not render may be missed. Service-worker interception is bypassed; the full attack chain is not replayed.');
     const pageLoaded=hasLoadedEvidence(snapshot,browserEvidence)||report.providerIndicators.length>0;
     if(!pageLoaded){report.level='inconclusive';report.verdict='Website did not load';navigationNote=(navigationNote?navigationNote+' ':'')+'The requested page is not visible. Use Open submitted URL to retry within this session, or stop the browser.';}

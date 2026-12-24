@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addressSummary,microsoftRedirect,collectBrowserEvidence,browserFindings,hasLoadedEvidence} from './captcha/browser-evidence.mjs';
+import vm from 'node:vm';
+import {documentSignals,addressSummary,microsoftRedirect,collectBrowserEvidence,browserFindings,hasLoadedEvidence} from './captcha/browser-evidence.mjs';
 const doc=(scheme,extra={})=>({scheme,origin:'https://example.com',captured:true,visibleContent:true,...extra});
 test('browser-generated credential forms are flagged across blob, data and srcdoc documents',()=>{
  for(const scheme of ['blob:','data:','about:']){
@@ -25,4 +26,32 @@ test('collection is capped and failed frame reads do not erase other documents',
  const e=await collectBrowserEvidence({frames:()=>frames},{serviceWorkers:()=>[]},'https://example.com');
  assert.equal(calls,8);assert.equal(e.framesOmitted,2);assert.equal(e.framesFailed,1);assert.equal(browserFindings(e).suspicious,true);
  assert.doesNotMatch(JSON.stringify(e),/secret|\/path|\/id/);
+});
+// Runs the serialized function the way page.evaluate does, against a counting DOM stand-in.
+function signals(fields,text=''){
+ let checks=0;
+ const inputs=fields.map(f=>({type:'text',autocomplete:'',name:'',shown:false,...f,getBoundingClientRect(){checks++;return this.shown?{width:200,height:30}:{width:0,height:0};}}));
+ const document={body:{innerText:text},scripts:[],querySelectorAll:selector=>selector==='input'?inputs:selector==='input:not([type="hidden" i])'?inputs.filter(e=>e.type!=='hidden'):assert.fail('unexpected selector '+selector)};
+ const result=vm.runInNewContext(`(${documentSignals})()`,{document,location:{protocol:'blob:',origin:'null'},navigator:{},getComputedStyle:e=>({visibility:e.shown?'visible':'hidden',display:'block'})});
+ return {...result,checks};
+}
+const many=(count,field)=>Array.from({length:count},()=>field);
+test('hidden inputs cannot push visible credential fields out of the scan',()=>{
+ for(const filler of [{type:'hidden'},{type:'text'},{type:'password'},{type:'email'}]){
+  const r=signals([...many(1000,filler),{type:'email',shown:true},{type:'password',shown:true}]);
+  assert.equal(r.passwordField,true,filler.type);assert.equal(r.emailField,true,filler.type);assert.equal(r.visibleContent,true);assert.equal(r.inputsTruncated,false);
+ }
+ const named=signals([...many(500,{type:'hidden'}),{name:'loginfmt',shown:true},{autocomplete:'section-a current-password',shown:true}]);
+ assert.equal(named.emailField,true);assert.equal(named.passwordField,true);
+});
+test('hidden credential fields alone are not reported as a visible form',()=>{
+ const r=signals([...many(300,{type:'password'}),{type:'text',shown:true}]);
+ assert.equal(r.passwordField,false);assert.equal(r.emailField,false);assert.equal(r.visibleContent,true);
+});
+test('the input scan stays bounded on hostile pages and says when it was cut short',()=>{
+ const flood=signals([...many(50000,{type:'password'}),{type:'password',shown:true}]);
+ assert.ok(flood.checks<=4000,`${flood.checks} layout checks`);assert.equal(flood.inputsTruncated,true);
+ const plain=signals(many(50000,{type:'text'}));
+ assert.ok(plain.checks<=4000,`${plain.checks} layout checks`);assert.equal(plain.inputsTruncated,true);
+ assert.equal(signals([{type:'password',shown:true}]).inputsTruncated,false);
 });

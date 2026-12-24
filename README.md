@@ -29,7 +29,7 @@ This repository contains this tool only. The parent website, login/admin portal,
 
 ## Limits and records
 
-The viewer retains up to four selectable reports in tab memory, with capture timestamps and exports for the selected report. Clear individual reports or all local evidence, including the displayed screenshot. Clearing does not reset capture allowances, stop a session, or delete server audit records. Nothing is saved to browser storage.
+The viewer retains up to five selectable reports in tab memory, enough for everything one session can produce, with capture timestamps and exports for the selected report. When a later session in the same tab needs room, the oldest report is dropped and the history panel says so. Clear individual reports or all local evidence, including the displayed screenshot. Clearing does not reset capture allowances, stop a session, or delete server audit records. Nothing is saved to browser storage.
 
 Viewer connection begins while the browser starts. Manual actions wait for startup, duplicate reconnects are blocked, and Stop remains available during evidence capture. Offline lifecycle tests cover startup timing, stop during capture, stale responses and evidence clearing; these tests do not verify a real remote input channel.
 
