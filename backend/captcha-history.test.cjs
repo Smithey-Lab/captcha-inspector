@@ -14,22 +14,35 @@ const report = (name) => ({
 test('starts empty and reports capacity', async () => {
   const { createCaptureHistory, MAX_REPORTS } = await load();
   const history = createCaptureHistory();
-  assert.equal(MAX_REPORTS, 4);
   assert.equal(history.size, 0);
-  assert.equal(history.remaining, 4);
+  assert.equal(history.remaining, MAX_REPORTS);
   assert.equal(history.isFull, false);
   assert.equal(history.report(), null);
 });
 
-test('retains one initial report plus three captures, capped at four', async () => {
-  const { createCaptureHistory } = await load();
+test('retains every report one session can produce: two opens plus three captures', async () => {
+  const { createCaptureHistory, MAX_REPORTS } = await load();
+  assert.equal(MAX_REPORTS, 5);
   const history = createCaptureHistory();
-  for (let i = 0; i < 4; i++) assert.ok(history.add(report(`site${i}`), `2024-01-0${i + 1}T00:00:00.000Z`));
-  assert.equal(history.size, 4);
+  for (let i = 0; i < 5; i++) assert.ok(history.add(report(`site${i}`), `2024-01-0${i + 1}T00:00:00.000Z`));
+  assert.equal(history.size, 5);
   assert.equal(history.isFull, true);
   assert.equal(history.remaining, 0);
-  assert.equal(history.add(report('overflow')), null, 'fifth report is rejected');
-  assert.equal(history.size, 4);
+  assert.equal(history.dropped, 0);
+});
+
+test('a full history drops the oldest report, never the newest stored one', async () => {
+  const { createCaptureHistory, MAX_REPORTS } = await load();
+  const history = createCaptureHistory();
+  const ids = Array.from({ length: MAX_REPORTS }, (_, i) => history.add(report(`site${i}`)));
+  const added = history.add(report('overflow'));
+  assert.ok(added);
+  assert.deepEqual(history.list().map(entry => entry.id), [...ids.slice(1), added]);
+  assert.equal(history.report().verdict, 'overflow');
+  assert.equal(history.select(ids.at(-1)).report.verdict, `site${MAX_REPORTS - 1}`);
+  assert.equal(history.dropped, 1);
+  history.clear();
+  assert.equal(history.dropped, 0);
 });
 
 test('newest report is selected and selectable by id', async () => {
@@ -64,16 +77,6 @@ test('falls back to the current time when no valid timestamp exists', async () =
   const history = createCaptureHistory(() => fixed);
   history.add(report('no-stamp'));
   assert.equal(history.list()[0].capturedAt, '2024-08-01T00:00:00.000Z');
-});
-
-test('replace re-uses the newest slot without growing', async () => {
-  const { createCaptureHistory } = await load();
-  const history = createCaptureHistory();
-  history.add(report('a'), '2024-04-01T00:00:00.000Z');
-  const id = history.replace(report('a-updated'), '2024-04-01T00:00:30.000Z');
-  assert.equal(history.size, 1);
-  assert.equal(history.report().verdict, 'a-updated');
-  assert.equal(history.list()[0].id, id);
 });
 
 test('remove clears one entry locally and reselects', async () => {

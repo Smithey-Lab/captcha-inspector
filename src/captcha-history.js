@@ -1,9 +1,8 @@
 // Pure, in-memory capture-history logic. No DOM, no network, no storage.
-// Bounded to MAX_REPORTS entries (one initial report plus up to three captures).
+// Bounded to MAX_REPORTS entries: everything one session can produce (two opens plus
+// three captures). Reports from earlier sessions in the same tab are dropped first.
 
-
-
-export const MAX_REPORTS = 4;
+export const MAX_REPORTS = 5;
 
 const clone = value => (value && typeof value === 'object' ? { ...value } : value);
 
@@ -22,6 +21,7 @@ export function createCaptureHistory(now = () => Date.now()) {
   let selectedId = null;
   let cleared = null;
   let counter = 0;
+  let dropped = 0;
 
   const findIndex = id => entries.findIndex(entry => entry.id === id);
 
@@ -34,24 +34,15 @@ export function createCaptureHistory(now = () => Date.now()) {
   const nextId = () => `report-${++counter}-${now()}`;
 
   const api = {
-    /** Add a report; returns the new selected id or null if rejected. */
+    /** Add a report, dropping the oldest when full; returns the new selected id or null if rejected. */
     add(report, capturedAt) {
       if (!report || typeof report !== 'object') return null;
-      if (entries.length >= MAX_REPORTS) return null;
       const id = nextId();
-      entries = entries.concat({ id, capturedAt: resolveTimestamp(report, capturedAt), report: clone(report) });
+      const overflow = Math.max(0, entries.length + 1 - MAX_REPORTS);
+      dropped += overflow;
+      entries = entries.slice(overflow).concat({ id, capturedAt: resolveTimestamp(report, capturedAt), report: clone(report) });
       selectedId = id;
       return id;
-    },
-    /** Replace the most recent entry (e.g. a re-capture). Retains position + id. */
-    replace(report, capturedAt) {
-      if (!report || typeof report !== 'object' || !entries.length) return null;
-      const last = entries.length - 1;
-      const next = entries.concat([]);
-      next[last] = { ...next[last], capturedAt: resolveTimestamp(report, capturedAt), report: clone(report) };
-      entries = next;
-      selectedId = next[last].id;
-      return selectedId;
     },
     /** Select an entry by id. Returns the selected entry or null. */
     select(id) {
@@ -72,10 +63,13 @@ export function createCaptureHistory(now = () => Date.now()) {
       const removed = entries.length;
       entries = [];
       selectedId = null;
+      dropped = 0;
       cleared = new Date(now()).toISOString();
       return removed;
     },
     get clearedAt() { return cleared; },
+    /** Oldest reports dropped to make room since the last clear. */
+    get dropped() { return dropped; },
     get size() { return entries.length; },
     get isFull() { return entries.length >= MAX_REPORTS; },
     get remaining() { return Math.max(0, MAX_REPORTS - entries.length); },
